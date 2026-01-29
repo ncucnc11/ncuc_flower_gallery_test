@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gallery Curator Admin</title>
+    <style>
+        /* 기본 설정 */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background-color: #222; color: #f0f0f0;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            min-height: 100vh; padding: 30px 20px;
+        }
+
+        .admin-card {
+            background-color: #333; padding: 2rem; border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%; max-width: 900px; text-align: center;
+            margin-bottom: 2rem;
+        }
+
+        h2 { margin-bottom: 1.5rem; font-weight: 300; border-bottom: 1px solid #444; padding-bottom: 10px; }
+
+        label { display: block; text-align: left; margin-bottom: 5px; color: #aaa; font-size: 0.9rem; }
+        
+        select, input[type="file"], input[type="password"] {
+            width: 100%; padding: 12px; margin-bottom: 1.2rem;
+            background-color: #444; border: 1px solid #555;
+            color: white; border-radius: 4px; font-size: 1rem;
+        }
+
+        button {
+            width: 100%; padding: 14px;
+            background-color: #d6b887; color: #222;
+            border: none; border-radius: 4px;
+            font-size: 1rem; font-weight: bold; cursor: pointer;
+            transition: 0.2s;
+        }
+        button:hover { background-color: #c4a470; }
+        button:disabled { background-color: #666; cursor: wait; }
+
+        .hidden { display: none !important; }
+
+        /* 미리보기 리스트 */
+        .preview-list {
+            display: flex; flex-direction: column; gap: 15px; margin-top: 20px; margin-bottom: 20px;
+        }
+
+        .preview-card {
+            display: flex; align-items: flex-start; background: #2a2a2a;
+            padding: 10px; border-radius: 6px; border: 1px solid #444;
+        }
+
+        .preview-card img {
+            width: 80px; height: 80px; object-fit: cover; border-radius: 4px; margin-right: 15px;
+        }
+
+        .preview-inputs { flex-grow: 1; text-align: left; }
+        .preview-inputs input[type="text"] {
+            width: 100%; padding: 8px; background: #444; border: 1px solid #555;
+            color: #fff; border-radius: 4px; margin-bottom: 0;
+        }
+        .preview-filename { font-size: 0.8rem; color: #888; margin-bottom: 5px; display: block; }
+
+        /* --- 관리 목록 스타일 (개선됨) --- */
+        .management-controls {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid #444;
+        }
+        .bulk-del-btn {
+            background-color: #ff5252; color: white; padding: 10px 20px; width: auto; font-size: 0.9rem;
+        }
+        .bulk-del-btn:hover { background-color: #ff1744; }
+
+        .season-group { text-align: left; margin-bottom: 30px; }
+        .season-header {
+            font-size: 1.2rem; color: #d6b887; margin-bottom: 10px; padding-left: 5px; border-left: 4px solid #d6b887;
+            display: flex; align-items: center; justify-content: space-between;
+        }
+        .season-count { font-size: 0.8rem; color: #888; font-weight: normal; }
+
+        .list-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px;
+        }
+
+        .list-item {
+            background: #2a2a2a; padding: 10px; border-radius: 4px; position: relative;
+            border: 1px solid #333; transition: border-color 0.2s;
+        }
+        .list-item:hover { border-color: #555; }
+        
+        .list-thumb {
+            width: 100%; height: 120px; object-fit: cover; border-radius: 4px; margin-bottom: 8px; display: block;
+        }
+        .list-info { font-size: 0.85rem; color: #ccc; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+        
+        /* 체크박스 스타일 */
+        .check-overlay {
+            position: absolute; top: 10px; left: 10px; z-index: 10;
+        }
+        .item-checkbox {
+            width: 20px; height: 20px; cursor: pointer; accent-color: #d6b887;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. 로그인 -->
+    <div id="login-section" class="admin-card">
+        <h2>CURATOR ACCESS</h2>
+        <input type="password" id="password-input" placeholder="Enter Password">
+        <button onclick="checkLogin()">Login</button>
+    </div>
+
+    <!-- 2. 업로드 폼 -->
+    <div id="upload-section" class="admin-card hidden">
+        <h2>UPLOAD ARTWORK</h2>
+        
+        <label>Section (Season)</label>
+        <select id="season-select">
+            <option value="spring">Spring (봄)</option>
+            <option value="summer">Summer (여름)</option>
+            <option value="autumn">Autumn (가을)</option>
+            <option value="winter">Winter (겨울)</option>
+        </select>
+
+        <label>Select Photos (Multiple)</label>
+        <input type="file" id="file-input" accept="image/*" multiple>
+
+        <div id="preview-area" class="hidden">
+            <div class="preview-count" id="preview-count-text" style="text-align:right; color:#bbb; margin-bottom:10px;">0 files selected</div>
+            <div class="preview-list" id="preview-list"></div>
+            <button id="upload-btn" onclick="uploadImages()">Upload All to Gallery</button>
+        </div>
+    </div>
+
+    <!-- 3. 관리 목록 (섹션 구분 & 일괄 삭제) -->
+    <div id="manage-section" class="admin-card hidden">
+        <h2>GALLERY MANAGEMENT</h2>
+        
+        <div class="management-controls">
+            <span style="color:#aaa; font-size:0.9rem;">Check items to remove</span>
+            <button class="bulk-del-btn" onclick="deleteSelectedItems()">Delete Selected</button>
+        </div>
+
+        <!-- 계절별 컨테이너 -->
+        <div id="manage-root">
+            <div class="season-group">
+                <h3 class="season-header">Spring <span class="season-count" id="count-spring">0 items</span></h3>
+                <div class="list-grid" id="list-spring"></div>
+            </div>
+            <div class="season-group">
+                <h3 class="season-header">Summer <span class="season-count" id="count-summer">0 items</span></h3>
+                <div class="list-grid" id="list-summer"></div>
+            </div>
+            <div class="season-group">
+                <h3 class="season-header">Autumn <span class="season-count" id="count-autumn">0 items</span></h3>
+                <div class="list-grid" id="list-autumn"></div>
+            </div>
+            <div class="season-group">
+                <h3 class="season-header">Winter <span class="season-count" id="count-winter">0 items</span></h3>
+                <div class="list-grid" id="list-winter"></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, addDoc, onSnapshot, deleteDoc, doc, query, writeBatch } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAZgg01uZLc5s1F4iN1QYFcOG1sURd3nBs",
+            authDomain: "ncuc-flower-gallery-test.firebaseapp.com",
+            projectId: "ncuc-flower-gallery-test",
+            storageBucket: "ncuc-flower-gallery-test.firebasestorage.app",
+            messagingSenderId: "299272977518",
+            appId: "1:299272977518:web:41655090338f9173327a7f",
+            measurementId: "G-SJ42T0SRVF"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        let currentUser = null;
+        let filesData = []; 
+
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        }
+        initAuth();
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                startListListener();
+            }
+        });
+
+        window.checkLogin = () => {
+            if (document.getElementById('password-input').value === 'admin123') {
+                document.getElementById('login-section').classList.add('hidden');
+                document.getElementById('upload-section').classList.remove('hidden');
+                document.getElementById('manage-section').classList.remove('hidden');
+            } else {
+                alert('Wrong Password');
+            }
+        };
+
+        // --- 업로드 로직 (기존 유지) ---
+        document.getElementById('file-input').addEventListener('change', async function(e) {
+            const files = Array.from(e.target.files);
+            if (files.length === 0) return;
+
+            filesData = [];
+            const listContainer = document.getElementById('preview-list');
+            listContainer.innerHTML = '';
+            
+            document.getElementById('preview-area').classList.remove('hidden');
+            document.getElementById('preview-count-text').innerText = `Processing ${files.length} files...`;
+
+            for (let i = 0; i < files.length; i++) {
+                const file = files[i];
+                try {
+                    const blob = await resizeImage(file);
+                    const inputId = `caption-${i}`;
+                    filesData.push({ blob: blob, inputId: inputId });
+
+                    const div = document.createElement('div');
+                    div.className = 'preview-card';
+                    div.innerHTML = `
+                        <img src="${URL.createObjectURL(blob)}">
+                        <div class="preview-inputs">
+                            <span class="preview-filename">${file.name}</span>
+                            <input type="text" id="${inputId}" placeholder="Caption (optional)">
+                        </div>
+                    `;
+                    listContainer.appendChild(div);
+                } catch (err) { console.error(err); }
+            }
+            document.getElementById('preview-count-text').innerText = `${filesData.length} files ready`;
+        });
+
+        function resizeImage(file) {
+            return new Promise((resolve) => {
+                const reader = new FileReader();
+                reader.readAsDataURL(file);
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.src = e.target.result;
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        const MAX_WIDTH = 1000;
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > MAX_WIDTH) { height *= MAX_WIDTH / width; width = MAX_WIDTH; }
+                        canvas.width = width; canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.85);
+                    };
+                };
+            });
+        }
+
+        window.uploadImages = async () => {
+            if (!currentUser || filesData.length === 0) return;
+            const btn = document.getElementById('upload-btn');
+            const season = document.getElementById('season-select').value;
+            
+            btn.innerText = "Uploading...";
+            btn.disabled = true;
+
+            let successCount = 0;
+            for (const item of filesData) {
+                try {
+                    const captionVal = document.getElementById(item.inputId).value.trim();
+                    const base64 = await new Promise(r => {
+                        const reader = new FileReader();
+                        reader.onload = () => r(reader.result);
+                        reader.readAsDataURL(item.blob);
+                    });
+
+                    await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'flowers'), {
+                        imageUrl: base64,
+                        season: season,
+                        caption: captionVal,
+                        createdAt: Date.now()
+                    });
+                    successCount++;
+                } catch (e) { console.error(e); }
+            }
+            alert(`${successCount} items uploaded to [${season}].`);
+            btn.innerText = "Upload All to Gallery";
+            btn.disabled = false;
+            filesData = [];
+            document.getElementById('file-input').value = '';
+            document.getElementById('preview-list').innerHTML = '';
+            document.getElementById('preview-area').classList.add('hidden');
+        };
+
+        // --- 관리 목록 및 삭제 로직 (변경됨) ---
+        function startListListener() {
+            const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'flowers'));
+            onSnapshot(q, (snapshot) => {
+                // 초기화
+                ['spring', 'summer', 'autumn', 'winter'].forEach(s => {
+                    document.getElementById(`list-${s}`).innerHTML = '';
+                    document.getElementById(`count-${s}`).innerText = '0 items';
+                });
+
+                let seasons = { spring: [], summer: [], autumn: [], winter: [] };
+                
+                snapshot.forEach(doc => {
+                    const data = doc.data();
+                    const seasonKey = data.season ? data.season.toLowerCase() : 'spring';
+                    if (seasons[seasonKey]) {
+                        seasons[seasonKey].push({ id: doc.id, ...data });
+                    }
+                });
+
+                // 각 계절별 렌더링
+                Object.keys(seasons).forEach(key => {
+                    const container = document.getElementById(`list-${key}`);
+                    const countSpan = document.getElementById(`count-${key}`);
+                    const items = seasons[key];
+                    
+                    // 최신순 정렬
+                    items.sort((a, b) => b.createdAt - a.createdAt);
+                    
+                    countSpan.innerText = `${items.length} items`;
+
+                    items.forEach(item => {
+                        const caption = item.caption || '(No caption)';
+                        const el = document.createElement('div');
+                        el.className = 'list-item';
+                        // 체크박스와 이미지, 정보 표시
+                        el.innerHTML = `
+                            <div class="check-overlay">
+                                <input type="checkbox" class="item-checkbox" value="${item.id}">
+                            </div>
+                            <img src="${item.imageUrl}" class="list-thumb">
+                            <div class="list-info" title="${caption}">${caption}</div>
+                        `;
+                        container.appendChild(el);
+                    });
+                });
+            });
+        }
+
+        // 일괄 삭제 기능
+        window.deleteSelectedItems = async () => {
+            const checkboxes = document.querySelectorAll('.item-checkbox:checked');
+            if (checkboxes.length === 0) {
+                alert('삭제할 사진을 선택해주세요.');
+                return;
+            }
+
+            if (confirm(`선택한 ${checkboxes.length}개의 사진을 삭제하시겠습니까?`)) {
+                const btn = document.querySelector('.bulk-del-btn');
+                const originalText = btn.innerText;
+                btn.innerText = "Deleting...";
+                btn.disabled = true;
+
+                try {
+                    // Firestore 배치 삭제는 최대 500개까지 가능 (여기선 단순 반복문으로 처리)
+                    // Canvas 환경의 안정성을 위해 Promise.all 사용
+                    const deletePromises = Array.from(checkboxes).map(cb => 
+                        deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'flowers', cb.value))
+                    );
+                    
+                    await Promise.all(deletePromises);
+                    alert('삭제되었습니다.');
+                } catch (error) {
+                    console.error("Delete failed", error);
+                    alert('삭제 중 오류가 발생했습니다.');
+                } finally {
+                    btn.innerText = originalText;
+                    btn.disabled = false;
+                }
+            }
+        };
+    </script>
+</body>
+</html>
